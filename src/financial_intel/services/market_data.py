@@ -7,7 +7,6 @@ deterministic source to prevent hallucinated prices.
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 import yfinance as yf
 
@@ -85,14 +84,14 @@ _FUND_MAP = {
 }
 
 
-def _safe_float(value: object) -> Optional[float]:
+def _safe_float(value: object) -> float | None:
     try:
         return float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None
 
 
-def _safe_int(value: object) -> Optional[int]:
+def _safe_int(value: object) -> int | None:
     try:
         return int(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
@@ -103,8 +102,8 @@ def fetch_quote(symbol: str) -> QuoteSnapshot:
     """Fetch the latest quote for a single symbol."""
     info = _get_info(symbol)
 
-    day_change: Optional[float] = None
-    day_change_pct: Optional[float] = None
+    day_change: float | None = None
+    day_change_pct: float | None = None
     current = _safe_float(info.get("currentPrice") or info.get("regularMarketPrice"))
     prev = _safe_float(info.get("previousClose") or info.get("regularMarketPreviousClose"))
     if current is not None and prev is not None and prev != 0:

@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from financial_intel.api.rate_limit import limiter
+from financial_intel.models.insight import InsightConfidence, InvestmentInsight
 from financial_intel.models.intent import AnalysisType, ParsedIntent, TimeHorizon
 from financial_intel.models.market import (
     FundamentalsData,
@@ -12,7 +13,6 @@ from financial_intel.models.market import (
     OHLCVBar,
     QuoteSnapshot,
 )
-from financial_intel.models.insight import InvestmentInsight, InsightConfidence
 from financial_intel.services import resilience
 from financial_intel.services.market_data import clear_market_data_cache
 

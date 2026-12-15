@@ -1,0 +1,26 @@
+# Keep the build context small and never ship secrets
+.git
+.github
+.cursor
+.venv
+venv
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+coverage.xml
+htmlcov
+
+# Secrets / local config (compose passes env vars at runtime instead)
+.env
+.env.*
+!.env.example
+
+tests
+*.md
+docker-compose.yml
+Dockerfile
+.dockerignore

@@ -1,7 +1,7 @@
 """Parsed intent schema — output of the Intent Parser Agent."""
 
 from enum import Enum
-from typing import Annotated, Optional
+from typing import Annotated
 
 from pydantic import BaseModel, Field
 
@@ -45,7 +45,7 @@ class ParsedIntent(BaseModel):
         Field(description="True when the query is too ambiguous to proceed without asking the user"),
     ] = False
     clarification_message: Annotated[
-        Optional[str],
+        str | None,
         Field(description="Message to return to the user when clarification is needed"),
     ] = None
     confidence: Annotated[

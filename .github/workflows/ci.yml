@@ -2,16 +2,28 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, master, develop]
   pull_request:
-    branches: [main]
+    branches: [main, master]
+
+# Least privilege: CI only needs to read the repo.
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same branch / PR.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11"]
+        # requires-python is >=3.10; test the oldest and a current release
+        python-version: ["3.10", "3.12"]
 
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +33,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+          cache-dependency-path: pyproject.toml
 
       - name: Install dependencies
         run: pip install -e ".[dev]"
@@ -40,12 +53,50 @@ jobs:
             --cov-report=xml \
             -m "not integration"
         env:
-          # Dummy key — unit tests are fully mocked and never call OpenAI
+          # Dummy key — unit tests are fully mocked and never call a real LLM
           OPENAI_API_KEY: sk-test-dummy
 
       - name: Upload coverage report
         uses: codecov/codecov-action@v4
-        if: matrix.python-version == '3.10'
+        if: matrix.python-version == '3.12'
         with:
           files: ./coverage.xml
           fail_ci_if_error: false
+
+  docker:
+    # Build the production image and smoke-test the running container.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t financial-intel:ci .
+
+      - name: Image has no dev tooling
+        run: |
+          docker run --rm --entrypoint sh financial-intel:ci -c \
+            '! pip list 2>/dev/null | grep -iE "^(ruff|mypy|pytest|coverage) "'
+
+      - name: Start container
+        run: docker run -d --name app -p 8000:8000 financial-intel:ci
+
+      - name: Wait for /health
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health; then echo; exit 0; fi
+            sleep 2
+          done
+          echo "Service did not become healthy" >&2
+          docker logs app
+          exit 1
+
+      - name: Smoke-test the UI and static assets
+        run: |
+          curl -fsS -o /dev/null http://localhost:8000/
+          curl -fsS -o /dev/null http://localhost:8000/static/app.js
+          curl -fsS -o /dev/null http://localhost:8000/static/styles.css
+
+      - name: Show container logs on failure
+        if: failure()
+        run: docker logs app

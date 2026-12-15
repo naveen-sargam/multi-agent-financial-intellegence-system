@@ -2,8 +2,6 @@
 
 from unittest.mock import MagicMock
 
-import pytest
-
 from financial_intel.agents.data_fetcher import fetch_market_data
 from financial_intel.models.intent import AnalysisType, ParsedIntent, TimeHorizon
 from financial_intel.models.market import MarketDataBundle, QuoteSnapshot

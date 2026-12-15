@@ -37,7 +37,7 @@ User query
 - **Async FastAPI** with OpenAPI docs, SSE `/analyze/stream` endpoint, `X-Request-ID` tracing, and per-IP rate limiting via `slowapi` (HTTP 429 + `Retry-After`)
 - **Structured JSON logging** with `structlog` and request-scoped context
 - **Minimal dark chat UI** served as static files — no build step required
-- **Docker** multi-stage build with non-root user; `docker-compose` with optional Redis
+- **Docker** multi-stage build with non-root user; `docker compose` setup (Redis optional)
 - **43 pytest tests** (unit + graph integration) with mocked LLM and market dependencies
 - **GitHub Actions CI** — ruff, mypy, pytest with coverage on Python 3.10 & 3.11
 
@@ -144,9 +144,20 @@ Open [http://localhost:8000](http://localhost:8000) for the chat UI, or [http://
 ### Docker
 
 ```bash
-cp .env.example .env  # fill in your API key
-docker-compose up --build
+cp .env.example .env        # optional — set LLM_PROVIDER / keys / model
+docker compose up --build
 ```
+
+Notes:
+
+- **Ollama on your machine:** inside the container `localhost` is the container itself, so compose points
+  `OLLAMA_BASE_URL` at `http://host.docker.internal:11434/v1` automatically. Override it with
+  `DOCKER_OLLAMA_BASE_URL` if your Ollama lives elsewhere.
+- **Image:** multi-stage, runtime dependencies only (no dev tools), runs as a non-root user, and has a
+  `/health` healthcheck.
+- **Redis** is optional and not used by the app yet: `docker compose --profile redis up`.
+- **CI** (`.github/workflows/ci.yml`) runs ruff + unit tests on Python 3.10 and 3.12, then builds the Docker
+  image and smoke-tests the running container.
 
 ---
 

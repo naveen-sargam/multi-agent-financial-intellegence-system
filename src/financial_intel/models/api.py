@@ -1,7 +1,7 @@
 """API request/response schemas."""
 
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -21,10 +21,10 @@ class AnalyzeRequest(BaseModel):
 class AnalyzeResponse(BaseModel):
     trace_id: str
     query: str
-    intent: Optional[ParsedIntent] = None
-    market_data: Optional[MarketDataBundle] = None
-    insight: Optional[InvestmentInsight] = None
-    clarification_message: Optional[str] = None
+    intent: ParsedIntent | None = None
+    market_data: MarketDataBundle | None = None
+    insight: InvestmentInsight | None = None
+    clarification_message: str | None = None
     errors: list[str] = []
     latency_ms: float
 
@@ -32,7 +32,7 @@ class AnalyzeResponse(BaseModel):
 class ErrorResponse(BaseModel):
     trace_id: str
     error: str
-    detail: Optional[str] = None
+    detail: str | None = None
 
 
 class StreamEventType(str, Enum):

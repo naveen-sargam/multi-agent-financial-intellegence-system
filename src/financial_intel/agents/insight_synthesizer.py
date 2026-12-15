@@ -15,8 +15,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from financial_intel.models.insight import (
     DISCLAIMER,
-    InsightDraft,
     InsightConfidence,
+    InsightDraft,
     InvestmentInsight,
     KeyMetric,
 )

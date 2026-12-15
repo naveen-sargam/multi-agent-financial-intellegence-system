@@ -1,9 +1,9 @@
 """Pydantic v2 schemas — the typed contracts between agents and API."""
 
-from .intent import AnalysisType, ParsedIntent, TimeHorizon
-from .market import MarketDataBundle, QuoteSnapshot, OHLCVBar, FundamentalsData, MarketDataError
-from .insight import InvestmentInsight, InsightConfidence
 from .api import AnalyzeRequest, AnalyzeResponse, ErrorResponse, StreamEvent, StreamEventType
+from .insight import InsightConfidence, InvestmentInsight
+from .intent import AnalysisType, ParsedIntent, TimeHorizon
+from .market import FundamentalsData, MarketDataBundle, MarketDataError, OHLCVBar, QuoteSnapshot
 
 __all__ = [
     "AnalysisType",

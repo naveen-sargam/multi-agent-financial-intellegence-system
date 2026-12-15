@@ -7,7 +7,12 @@ from financial_intel.agents.insight_synthesizer import (
     build_key_metrics,
     synthesize_insight,
 )
-from financial_intel.models.insight import DISCLAIMER, InsightConfidence, InvestmentInsight, KeyMetric
+from financial_intel.models.insight import (
+    DISCLAIMER,
+    InsightConfidence,
+    InvestmentInsight,
+    KeyMetric,
+)
 from financial_intel.models.intent import AnalysisType, ParsedIntent, TimeHorizon
 from financial_intel.models.market import MarketDataBundle, QuoteSnapshot
 

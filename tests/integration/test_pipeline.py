@@ -5,16 +5,10 @@ All LLM calls and market data fetches are mocked so no external services are hit
 
 from unittest.mock import MagicMock
 
-import pytest
-
-from financial_intel.agents.data_fetcher import fetch_market_data
-from financial_intel.agents.insight_synthesizer import synthesize_insight
-from financial_intel.agents.intent_parser import parse_intent
 from financial_intel.graph.pipeline import build_pipeline
 from financial_intel.models.insight import InsightConfidence, InvestmentInsight
 from financial_intel.models.intent import AnalysisType, ParsedIntent, TimeHorizon
 from financial_intel.models.market import MarketDataBundle, QuoteSnapshot
-
 
 # ---------------------------------------------------------------------------
 # Helpers

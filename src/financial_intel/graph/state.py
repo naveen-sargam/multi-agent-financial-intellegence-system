@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from typing_extensions import TypedDict
 
 from financial_intel.models.insight import InvestmentInsight
@@ -19,8 +17,8 @@ class GraphState(TypedDict, total=False):
     """
 
     query: str
-    intent: Optional[ParsedIntent]
-    market_data: Optional[MarketDataBundle]
-    insight: Optional[InvestmentInsight]
-    clarification_message: Optional[str]
+    intent: ParsedIntent | None
+    market_data: MarketDataBundle | None
+    insight: InvestmentInsight | None
+    clarification_message: str | None
     errors: list[str]

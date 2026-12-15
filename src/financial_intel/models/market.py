@@ -1,7 +1,7 @@
 """Market data schemas — output of the Data Fetcher Agent."""
 
 from datetime import date
-from typing import Annotated, Optional
+from typing import Annotated
 
 from pydantic import BaseModel, Field
 
@@ -10,14 +10,14 @@ class QuoteSnapshot(BaseModel):
     """Current price snapshot for a single ticker."""
 
     symbol: str
-    current_price: Optional[float] = None
-    previous_close: Optional[float] = None
-    day_change: Optional[float] = None
-    day_change_pct: Optional[float] = None
-    week_52_high: Optional[float] = None
-    week_52_low: Optional[float] = None
-    volume: Optional[int] = None
-    avg_volume: Optional[int] = None
+    current_price: float | None = None
+    previous_close: float | None = None
+    day_change: float | None = None
+    day_change_pct: float | None = None
+    week_52_high: float | None = None
+    week_52_low: float | None = None
+    volume: int | None = None
+    avg_volume: int | None = None
     currency: str = "USD"
 
 
@@ -36,16 +36,16 @@ class FundamentalsData(BaseModel):
     """Key fundamental metrics for a ticker."""
 
     symbol: str
-    company_name: Optional[str] = None
-    sector: Optional[str] = None
-    industry: Optional[str] = None
-    market_cap: Optional[float] = None
-    pe_ratio: Optional[float] = None
-    forward_pe: Optional[float] = None
-    price_to_book: Optional[float] = None
-    dividend_yield: Optional[float] = None
-    beta: Optional[float] = None
-    description: Optional[str] = None
+    company_name: str | None = None
+    sector: str | None = None
+    industry: str | None = None
+    market_cap: float | None = None
+    pe_ratio: float | None = None
+    forward_pe: float | None = None
+    price_to_book: float | None = None
+    dividend_yield: float | None = None
+    beta: float | None = None
+    description: str | None = None
 
 
 class MarketDataBundle(BaseModel):
