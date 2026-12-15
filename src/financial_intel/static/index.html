@@ -35,6 +35,14 @@
           </div>
         </div>
         <div class="header-actions">
+          <button type="button" id="new-chat-btn" class="hdr-btn hdr-btn--primary" title="Start a new chat">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span class="hdr-btn-label">New chat</span>
+          </button>
+          <button type="button" id="history-btn" class="hdr-btn" title="Chat history" aria-haspopup="dialog" aria-expanded="false" aria-controls="history-drawer">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 14"></polyline></svg>
+            <span class="hdr-btn-label">History</span>
+          </button>
           <span class="live-pill" title="Connected">
             <span class="live-dot" aria-hidden="true"></span>
             <span class="live-label">Live</span>
@@ -112,6 +120,20 @@
       </form>
     </main>
   </div>
+
+  <div id="history-overlay" class="history-overlay"></div>
+  <aside id="history-drawer" class="history-drawer" role="dialog" aria-label="Chat history">
+    <div class="history-head">
+      <h2 class="history-heading">Chat history</h2>
+      <button type="button" id="history-close" class="history-close" aria-label="Close history">×</button>
+    </div>
+    <button type="button" id="history-new" class="history-new">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      New chat
+    </button>
+    <div id="history-list" class="history-list"></div>
+    <button type="button" id="history-clear" class="history-clear" hidden>Clear all history</button>
+  </aside>
 
   <script src="/static/app.js"></script>
 </body>

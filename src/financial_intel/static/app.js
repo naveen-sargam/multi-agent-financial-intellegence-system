@@ -111,14 +111,18 @@ function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+// When true, reveal animations complete instantly (used when restoring a saved chat).
+let skipAnim = false;
+
 function sleep(ms) {
+  if (skipAnim) return Promise.resolve();
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function streamText(el, text, { cps = 42 } = {}) {
   const full = String(text || '');
   if (!full) return;
-  if (prefersReducedMotion()) {
+  if (prefersReducedMotion() || skipAnim) {
     el.textContent = full;
     return;
   }
@@ -128,6 +132,7 @@ async function streamText(el, text, { cps = 42 } = {}) {
   const parts = full.split(/(\s+)/);
   let shown = '';
   for (const part of parts) {
+    if (skipAnim) { el.textContent = full; break; }
     shown += part;
     el.textContent = shown;
     scrollToBottom();
@@ -145,7 +150,7 @@ async function revealEl(el, delay = 0) {
   scrollToBottom();
 }
 
-async function renderInsight(insight, content) {
+async function renderInsight(insight, content, { instant = false } = {}) {
   const syms = (insight.symbols || []).map(s =>
     `<span class="symbol-badge">${escapeHtml(s)}</span>`
   ).join('');
@@ -156,7 +161,7 @@ async function renderInsight(insight, content) {
   const bull = insight.bull_case || [];
   const bear = insight.bear_case || [];
   const risks = insight.risks || [];
-  const reduced = prefersReducedMotion();
+  const reduced = instant || prefersReducedMotion();
 
   const hasCases = bull.length || bear.length;
 
@@ -299,11 +304,213 @@ function renderError(message, content) {
   content.innerHTML = `<div class="msg-error stream-block is-visible">⚠ ${escapeHtml(message)}</div>`;
 }
 
+
+function renderInterrupted(content) {
+  content.innerHTML = `<div class="msg-notice stream-block is-visible">This analysis was interrupted before it finished. Ask again to retry.</div>`;
+}
+
+// Render a persisted agent record (no animation).
+async function renderRecord(record, content) {
+  if (record.kind === 'insight') {
+    await renderInsight(record.insight, content, { instant: true });
+  } else if (record.kind === 'clarification') {
+    renderClarification(record.message, content);
+  } else {
+    renderError(record.message || 'An error occurred.', content);
+  }
+}
+
+// ---------------------------------------------------------------
+// Chat history (localStorage)
+// ---------------------------------------------------------------
+
+const STORE_KEY = 'finintel.chats.v1';
+const ACTIVE_KEY = 'finintel.activeChat.v1';
+const MAX_CHATS = 30;
+
+let chats = [];
+let activeId = null;
+let emptyStateTemplate = null;
+
+function loadChats() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveChats() {
+  try {
+    chats.sort((a, b) => b.updatedAt - a.updatedAt);
+    chats = chats.slice(0, MAX_CHATS);
+    localStorage.setItem(STORE_KEY, JSON.stringify(chats));
+    if (activeId) localStorage.setItem(ACTIVE_KEY, activeId);
+    else localStorage.removeItem(ACTIVE_KEY);
+  } catch (_) {
+    /* storage full or blocked (private mode) — history just won't persist */
+  }
+  renderHistoryList();
+}
+
+function newId() {
+  return `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function getChat(id) {
+  return chats.find((c) => c.id === id) || null;
+}
+
+function ensureActiveChat(firstQuery) {
+  let chat = activeId && getChat(activeId);
+  if (!chat) {
+    chat = {
+      id: newId(),
+      title: firstQuery.length > 52 ? `${firstQuery.slice(0, 51)}…` : firstQuery,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      messages: [],
+    };
+    chats.unshift(chat);
+    activeId = chat.id;
+  }
+  return chat;
+}
+
+function pushMessage(chat, message) {
+  chat.messages.push(message);
+  chat.updatedAt = Date.now();
+  saveChats();
+}
+
+function timeAgo(ts) {
+  const diff = Math.max(0, Date.now() - ts);
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  if (d < 7) return `${d}d ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+function resetToEmpty() {
+  if (!messagesEl) return;
+  messagesEl.innerHTML = '';
+  messagesEl.classList.remove('messages--active');
+  document.body.classList.remove('chat-active');
+  const app = $('app');
+  if (app) app.classList.remove('app--chat');
+  if (suggestions) suggestions.style.display = '';
+  if (emptyStateTemplate) messagesEl.appendChild(emptyStateTemplate.cloneNode(true));
+}
+
+async function openChat(id) {
+  const chat = getChat(id);
+  if (!chat || run) return;
+  activeId = id;
+  skipAnim = true; // restore instantly
+  resetToEmpty();
+  if (chat.messages.length) hideEmptyState();
+  for (let i = 0; i < chat.messages.length; i++) {
+    const m = chat.messages[i];
+    if (m.role === 'user') {
+      const el = document.createElement('div');
+      el.className = 'msg-user';
+      el.textContent = m.text;
+      messagesEl.appendChild(el);
+      const next = chat.messages[i + 1];
+      if (!next || next.role === 'user') {
+        const { content } = createAgentBubble();
+        renderInterrupted(content);
+      }
+    } else {
+      const { content } = createAgentBubble();
+      await renderRecord(m, content);
+    }
+  }
+  skipAnim = false;
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  saveChats();
+  closeHistory();
+}
+
+function newChat() {
+  if (run) return; // wait for the running analysis to finish
+  activeId = null;
+  resetToEmpty();
+  saveChats();
+  closeHistory();
+  try { queryInput.focus(); } catch (_) { /* ignore */ }
+}
+
+function deleteChat(id) {
+  if (run && activeId === id) return;
+  chats = chats.filter((c) => c.id !== id);
+  if (activeId === id) {
+    activeId = null;
+    resetToEmpty();
+  }
+  saveChats();
+}
+
+function clearAllChats() {
+  if (run) return;
+  chats = [];
+  activeId = null;
+  resetToEmpty();
+  saveChats();
+}
+
+// --- History drawer -------------------------------------------------
+
+function renderHistoryList() {
+  const list = $('history-list');
+  if (!list) return;
+  const sorted = [...chats].sort((a, b) => b.updatedAt - a.updatedAt);
+  const clearBtn = $('history-clear');
+  if (clearBtn) clearBtn.hidden = sorted.length === 0;
+  if (!sorted.length) {
+    list.innerHTML = '<p class="history-empty">No conversations yet. Your chats are saved in this browser.</p>';
+    return;
+  }
+  list.innerHTML = sorted.map((c) => `
+    <div class="history-item ${c.id === activeId ? 'is-active' : ''}" data-id="${escapeHtml(c.id)}">
+      <button type="button" class="history-open" data-action="open">
+        <span class="history-title">${escapeHtml(c.title)}</span>
+        <span class="history-meta">${escapeHtml(timeAgo(c.updatedAt))} · ${c.messages.filter((m) => m.role === 'user').length} ${c.messages.filter((m) => m.role === 'user').length === 1 ? 'question' : 'questions'}</span>
+      </button>
+      <button type="button" class="history-delete" data-action="delete" aria-label="Delete conversation" title="Delete">×</button>
+    </div>`).join('');
+}
+
+function openHistory() {
+  renderHistoryList();
+  $('history-drawer')?.classList.add('is-open');
+  $('history-overlay')?.classList.add('is-open');
+  $('history-btn')?.setAttribute('aria-expanded', 'true');
+}
+
+function closeHistory() {
+  $('history-drawer')?.classList.remove('is-open');
+  $('history-overlay')?.classList.remove('is-open');
+  $('history-btn')?.setAttribute('aria-expanded', 'false');
+}
+
 // ---------------------------------------------------------------
 // Core: stream query
 // ---------------------------------------------------------------
 
+let run = null; // { phase: 'stream' | 'reveal' } while an analysis is in flight
+
 async function streamQuery(query) {
+  if (run) return;
+  skipAnim = false;
+  const chat = ensureActiveChat(query);
+  pushMessage(chat, { role: 'user', text: query });
+
   appendUserMessage(query);
   setLoading(true);
 
@@ -313,12 +520,23 @@ async function streamQuery(query) {
   let finished = false;
 
   return new Promise((resolve) => {
+    const thisRun = { phase: 'stream' };
+    run = thisRun;
+
     function complete() {
       if (finished) return;
       finished = true;
-      setLoading(false);
-      queryInput.focus();
+      if (run === thisRun) {
+        run = null;
+        skipAnim = false;
+        setLoading(false);
+        try { queryInput.focus(); } catch (_) { /* ignore */ }
+      }
       resolve();
+    }
+
+    function record(message) {
+      pushMessage(chat, message);
     }
 
     // EventSource cannot POST — use fetch + ReadableStream for SSE.
@@ -328,7 +546,11 @@ async function streamQuery(query) {
       body: JSON.stringify({ query }),
     }).then(response => {
       if (!response.ok) {
-        renderError(`Server error ${response.status}`, content);
+        const msg = response.status === 429
+          ? 'Too many requests — please wait a moment and try again.'
+          : `Server error ${response.status}`;
+        renderError(msg, content);
+        record({ role: 'agent', kind: 'error', message: msg });
         complete();
         return;
       }
@@ -384,6 +606,8 @@ async function streamQuery(query) {
           const d = payload.data;
           const insight = (d && d.insight) ? d.insight : d;
           if (insight && (insight.summary || insight.symbols)) {
+            record({ role: 'agent', kind: 'insight', insight });
+            thisRun.phase = 'reveal';
             // Uncover the card progressively; complete only after the reveal
             renderInsight(insight, content)
               .catch(() => {
@@ -391,7 +615,9 @@ async function streamQuery(query) {
               })
               .finally(() => complete());
           } else {
-            renderError('Received an empty insight from the server.', content);
+            const msg = 'Received an empty insight from the server.';
+            renderError(msg, content);
+            record({ role: 'agent', kind: 'error', message: msg });
             complete();
           }
           scrollToBottom();
@@ -399,7 +625,9 @@ async function streamQuery(query) {
         } else if (type === 'clarification') {
           gotTerminal = true;
           resolveChip(currentChip);
-          renderClarification(payload.message || 'Could you clarify your question?', content);
+          const msg = payload.message || 'Could you clarify your question?';
+          renderClarification(msg, content);
+          record({ role: 'agent', kind: 'clarification', message: msg });
           scrollToBottom();
           complete();
 
@@ -407,16 +635,21 @@ async function streamQuery(query) {
           gotTerminal = true;
           resolveChip(currentChip);
           currentChip.className = 'chip error';
-          renderError(payload.message || 'An error occurred.', content);
+          const msg = payload.message || 'An error occurred.';
+          renderError(msg, content);
+          record({ role: 'agent', kind: 'error', message: msg });
           scrollToBottom();
           complete();
 
         } else if (type === 'done') {
           resolveChip(currentChip);
           if (!gotTerminal) {
-            renderError('Stream ended without a result. Try again.', content);
+            const msg = 'Stream ended without a result. Try again.';
+            renderError(msg, content);
+            record({ role: 'agent', kind: 'error', message: msg });
           }
-          complete();
+          // An insight reveal may still be animating; it completes itself.
+          if (thisRun.phase !== 'reveal') complete();
         }
       }
 
@@ -426,10 +659,12 @@ async function streamQuery(query) {
           processChunk(new TextEncoder().encode('\n\n'));
         }
         dispatchIfComplete();
-        if (!finished) {
+        if (!finished && thisRun.phase !== 'reveal') {
           if (!gotTerminal) {
             resolveChip(currentChip);
-            renderError('Connection closed before a result arrived.', content);
+            const msg = 'Connection closed before a result arrived.';
+            renderError(msg, content);
+            record({ role: 'agent', kind: 'error', message: msg });
           }
           complete();
         }
@@ -447,15 +682,19 @@ async function streamQuery(query) {
           // Ignore transport errors after we already rendered a terminal result
           if (!finished && !gotTerminal) {
             resolveChip(currentChip);
-            renderError('Connection lost.', content);
+            const msg = 'Connection lost.';
+            renderError(msg, content);
+            record({ role: 'agent', kind: 'error', message: msg });
           }
-          complete();
+          if (thisRun.phase !== 'reveal') complete();
         });
       }
 
       read();
     }).catch(err => {
-      renderError(`Network error: ${err.message}`, content);
+      const msg = `Network error: ${err.message}`;
+      renderError(msg, content);
+      record({ role: 'agent', kind: 'error', message: msg });
       complete();
     });
   });
@@ -468,21 +707,59 @@ async function streamQuery(query) {
 function bindUi() {
   if (!inputForm || !queryInput || !submitBtn || !messagesEl) return;
 
+  const initialEmpty = $('empty-state');
+  if (initialEmpty) emptyStateTemplate = initialEmpty.cloneNode(true);
+
   inputForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (run) return;
     const query = queryInput.value.trim();
-    if (!query || submitBtn.disabled) return;
+    if (!query) return;
     queryInput.value = '';
     await streamQuery(query);
   });
 
-  document.querySelectorAll('.suggestion-chip').forEach((chip) => {
-    chip.addEventListener('click', async () => {
-      const query = chip.dataset.query;
-      if (!query || submitBtn.disabled) return;
-      await streamQuery(query);
-    });
+  document.addEventListener('click', async (e) => {
+    const chip = e.target.closest('.suggestion-chip');
+    if (!chip) return;
+    const query = chip.dataset.query;
+    if (!query || run) return;
+    await streamQuery(query);
   });
+
+  // Header actions + history drawer
+  $('new-chat-btn')?.addEventListener('click', newChat);
+  $('history-btn')?.addEventListener('click', () => {
+    $('history-drawer')?.classList.contains('is-open') ? closeHistory() : openHistory();
+  });
+  $('history-close')?.addEventListener('click', closeHistory);
+  $('history-overlay')?.addEventListener('click', closeHistory);
+  $('history-new')?.addEventListener('click', newChat);
+  $('history-clear')?.addEventListener('click', () => {
+    if (window.confirm('Delete all saved conversations?')) clearAllChats();
+  });
+  $('history-list')?.addEventListener('click', (e) => {
+    const item = e.target.closest('.history-item');
+    const actionEl = e.target.closest('[data-action]');
+    if (!item || !actionEl) return;
+    const id = item.dataset.id;
+    if (actionEl.dataset.action === 'delete') deleteChat(id);
+    else openChat(id);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if ($('history-drawer')?.classList.contains('is-open')) closeHistory();
+    }
+  });
+
+  // Restore previous session
+  chats = loadChats();
+  let lastActive = null;
+  try { lastActive = localStorage.getItem(ACTIVE_KEY); } catch (_) { /* ignore */ }
+  renderHistoryList();
+  if (lastActive && getChat(lastActive)) {
+    openChat(lastActive);
+  }
 
   try {
     queryInput.focus();
