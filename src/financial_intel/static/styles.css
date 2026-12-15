@@ -1514,3 +1514,22 @@ body.chat-active .aurora-live {
 @media (prefers-reduced-motion: reduce) {
   .history-drawer, .history-overlay { transition: none; }
 }
+
+/* ============================================================
+   Stop button (send button while an analysis is running)
+   ============================================================ */
+.submit-btn .icon-stop { display: none; }
+.submit-btn.is-stop {
+  background: linear-gradient(135deg, #e5566b, #c23a5a);
+  box-shadow: 0 6px 18px rgba(229, 86, 107, 0.35);
+  cursor: pointer;
+}
+.submit-btn.is-stop .icon-send { display: none; }
+.submit-btn.is-stop .icon-stop { display: block; }
+/* Keep the Stop button clickable even though the text field is locked */
+.submit-btn.is-stop:disabled { cursor: pointer; }
+.chip--stopped {
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(160, 200, 220, 0.2);
+}

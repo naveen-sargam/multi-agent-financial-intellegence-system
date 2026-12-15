@@ -25,8 +25,15 @@ function scrollToBottom() {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
+// While a run is active the send button becomes a Stop button, so it must
+// stay enabled; only the text input is locked.
 function setLoading(loading) {
-  if (submitBtn) submitBtn.disabled = loading;
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.classList.toggle('is-stop', loading);
+    submitBtn.setAttribute('aria-label', loading ? 'Stop' : 'Send');
+    submitBtn.title = loading ? 'Stop' : 'Send';
+  }
   if (queryInput) queryInput.disabled = loading;
 }
 
@@ -111,7 +118,7 @@ function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-// When true, reveal animations complete instantly (used when restoring a saved chat).
+// When true, reveal animations complete instantly (Stop pressed mid-reveal).
 let skipAnim = false;
 
 function sleep(ms) {
@@ -305,6 +312,10 @@ function renderError(message, content) {
 }
 
 
+function renderStopped(content) {
+  content.innerHTML = `<div class="msg-notice stream-block is-visible">■ Analysis stopped.</div>`;
+}
+
 function renderInterrupted(content) {
   content.innerHTML = `<div class="msg-notice stream-block is-visible">This analysis was interrupted before it finished. Ask again to retry.</div>`;
 }
@@ -315,6 +326,8 @@ async function renderRecord(record, content) {
     await renderInsight(record.insight, content, { instant: true });
   } else if (record.kind === 'clarification') {
     renderClarification(record.message, content);
+  } else if (record.kind === 'stopped') {
+    renderStopped(content);
   } else {
     renderError(record.message || 'An error occurred.', content);
   }
@@ -409,7 +422,8 @@ function resetToEmpty() {
 
 async function openChat(id) {
   const chat = getChat(id);
-  if (!chat || run) return;
+  if (!chat) return;
+  stopRun({ silent: true });
   activeId = id;
   skipAnim = true; // restore instantly
   resetToEmpty();
@@ -438,7 +452,7 @@ async function openChat(id) {
 }
 
 function newChat() {
-  if (run) return; // wait for the running analysis to finish
+  stopRun({ silent: false });
   activeId = null;
   resetToEmpty();
   saveChats();
@@ -447,9 +461,9 @@ function newChat() {
 }
 
 function deleteChat(id) {
-  if (run && activeId === id) return;
   chats = chats.filter((c) => c.id !== id);
   if (activeId === id) {
+    stopRun({ silent: true });
     activeId = null;
     resetToEmpty();
   }
@@ -457,7 +471,7 @@ function deleteChat(id) {
 }
 
 function clearAllChats() {
-  if (run) return;
+  stopRun({ silent: true });
   chats = [];
   activeId = null;
   resetToEmpty();
@@ -500,10 +514,30 @@ function closeHistory() {
 }
 
 // ---------------------------------------------------------------
-// Core: stream query
+// Core: stream query (with Stop)
 // ---------------------------------------------------------------
 
-let run = null; // { phase: 'stream' | 'reveal' } while an analysis is in flight
+let run = null; // { controller, phase: 'stream' | 'reveal', chat, content, chipsRow, getChip, finish }
+
+// Stop the active run. During the network phase this aborts the request (the
+// server cancels the pipeline); during the reveal animation it finishes instantly.
+function stopRun({ silent = false } = {}) {
+  if (!run) return;
+  const r = run;
+  if (r.phase === 'reveal') {
+    skipAnim = true; // let the animation finish immediately
+    return;
+  }
+  r.stopped = true;
+  r.controller.abort();
+  if (!silent) {
+    const chip = r.getChip();
+    if (chip) { chip.className = 'chip chip--stopped'; chip.querySelector('.chip-dot')?.remove(); }
+    renderStopped(r.content);
+    pushMessage(r.chat, { role: 'agent', kind: 'stopped' });
+  }
+  r.finish();
+}
 
 async function streamQuery(query) {
   if (run) return;
@@ -518,9 +552,19 @@ async function streamQuery(query) {
   let currentChip = addChip(chipsRow, 'Parsing intent…');
   let gotTerminal = false;
   let finished = false;
+  const controller = new AbortController();
 
   return new Promise((resolve) => {
-    const thisRun = { phase: 'stream' };
+    const thisRun = {
+      controller,
+      phase: 'stream',
+      chat,
+      content,
+      chipsRow,
+      stopped: false,
+      getChip: () => currentChip,
+      finish: () => complete(),
+    };
     run = thisRun;
 
     function complete() {
@@ -536,7 +580,7 @@ async function streamQuery(query) {
     }
 
     function record(message) {
-      pushMessage(chat, message);
+      if (!thisRun.stopped) pushMessage(chat, message);
     }
 
     // EventSource cannot POST — use fetch + ReadableStream for SSE.
@@ -544,6 +588,7 @@ async function streamQuery(query) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
       body: JSON.stringify({ query }),
+      signal: controller.signal,
     }).then(response => {
       if (!response.ok) {
         const msg = response.status === 429
@@ -591,6 +636,7 @@ async function streamQuery(query) {
       }
 
       function handleEvent(type, rawData) {
+        if (thisRun.stopped) return;
         let payload;
         try { payload = JSON.parse(rawData); } catch { return; }
 
@@ -660,7 +706,7 @@ async function streamQuery(query) {
         }
         dispatchIfComplete();
         if (!finished && thisRun.phase !== 'reveal') {
-          if (!gotTerminal) {
+          if (!gotTerminal && !thisRun.stopped) {
             resolveChip(currentChip);
             const msg = 'Connection closed before a result arrived.';
             renderError(msg, content);
@@ -679,6 +725,7 @@ async function streamQuery(query) {
           processChunk(value);
           read();
         }).catch(() => {
+          if (thisRun.stopped) return; // user pressed Stop — already handled
           // Ignore transport errors after we already rendered a terminal result
           if (!finished && !gotTerminal) {
             resolveChip(currentChip);
@@ -692,6 +739,7 @@ async function streamQuery(query) {
 
       read();
     }).catch(err => {
+      if (thisRun.stopped || err.name === 'AbortError') return;
       const msg = `Network error: ${err.message}`;
       renderError(msg, content);
       record({ role: 'agent', kind: 'error', message: msg });
@@ -712,7 +760,7 @@ function bindUi() {
 
   inputForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (run) return;
+    if (run) { stopRun(); return; }
     const query = queryInput.value.trim();
     if (!query) return;
     queryInput.value = '';
@@ -749,6 +797,7 @@ function bindUi() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if ($('history-drawer')?.classList.contains('is-open')) closeHistory();
+      else if (run) stopRun();
     }
   });
 
