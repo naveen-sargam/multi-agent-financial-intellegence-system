@@ -11,6 +11,7 @@ from typing import Optional
 
 import yfinance as yf
 
+from financial_intel.config import get_settings
 from financial_intel.models.market import (
     FundamentalsData,
     MarketDataBundle,
@@ -18,8 +19,46 @@ from financial_intel.models.market import (
     OHLCVBar,
     QuoteSnapshot,
 )
+from financial_intel.services.resilience import TTLCache, retry_call
 
 logger = logging.getLogger(__name__)
+
+# Shared across MarketDataService instances (the pipeline builds one per request).
+# Only successful, non-empty results are cached.
+_info_cache: TTLCache[dict] = TTLCache(maxsize=get_settings().market_cache_max_entries)
+_history_cache: TTLCache[list] = TTLCache(maxsize=get_settings().market_cache_max_entries)
+
+
+def clear_market_data_cache() -> None:
+    """Drop all cached market data (used by tests and ops tooling)."""
+    _info_cache.clear()
+    _history_cache.clear()
+
+
+def _with_retries(fn, label: str):  # type: ignore[no-untyped-def]
+    cfg = get_settings()
+    return retry_call(
+        fn,
+        attempts=cfg.market_data_max_attempts,
+        backoff=cfg.market_data_retry_backoff_seconds,
+        label=label,
+    )
+
+
+def _get_info(symbol: str) -> dict:
+    """`yf.Ticker(symbol).info`, cached and retried.
+
+    Quotes and fundamentals both read `info`, so one upstream request serves both.
+    """
+    key = symbol.upper()
+    hit, cached = _info_cache.get(key)
+    if hit and cached is not None:
+        return cached
+
+    info = _with_retries(lambda: yf.Ticker(symbol).info or {}, f"yfinance info {key}")
+    if info:
+        _info_cache.set(key, info, get_settings().market_cache_info_ttl_seconds)
+    return info
 
 # yfinance info keys mapped to our schema
 _INFO_MAP = {
@@ -62,8 +101,7 @@ def _safe_int(value: object) -> Optional[int]:
 
 def fetch_quote(symbol: str) -> QuoteSnapshot:
     """Fetch the latest quote for a single symbol."""
-    ticker = yf.Ticker(symbol)
-    info = ticker.info or {}
+    info = _get_info(symbol)
 
     day_change: Optional[float] = None
     day_change_pct: Optional[float] = None
@@ -89,8 +127,15 @@ def fetch_quote(symbol: str) -> QuoteSnapshot:
 
 def fetch_history(symbol: str, period: str = "1y") -> list[OHLCVBar]:
     """Fetch OHLCV history for a symbol over the given period."""
-    ticker = yf.Ticker(symbol)
-    df = ticker.history(period=period, auto_adjust=True)
+    key = (symbol.upper(), period)
+    hit, cached = _history_cache.get(key)
+    if hit and cached is not None:
+        return list(cached)
+
+    df = _with_retries(
+        lambda: yf.Ticker(symbol).history(period=period, auto_adjust=True),
+        f"yfinance history {key[0]}/{period}",
+    )
     if df.empty:
         return []
 
@@ -109,13 +154,14 @@ def fetch_history(symbol: str, period: str = "1y") -> list[OHLCVBar]:
             )
         except (KeyError, TypeError, ValueError):
             continue
+    if bars:
+        _history_cache.set(key, list(bars), get_settings().market_cache_history_ttl_seconds)
     return bars
 
 
 def fetch_fundamentals(symbol: str) -> FundamentalsData:
     """Fetch fundamental data for a symbol."""
-    ticker = yf.Ticker(symbol)
-    info = ticker.info or {}
+    info = _get_info(symbol)
 
     kwargs: dict[str, object] = {"symbol": symbol.upper()}
     for yf_key, schema_key in _FUND_MAP.items():

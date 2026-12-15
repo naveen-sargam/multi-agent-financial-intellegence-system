@@ -40,10 +40,17 @@ class Settings(BaseSettings):
     app_env: AppEnv = AppEnv.DEVELOPMENT
     log_level: str = "INFO"
 
-    # Cache
+    # Market data resilience (in-process cache + retries around yfinance)
+    market_cache_info_ttl_seconds: int = 60  # quotes / fundamentals (ticker.info)
+    market_cache_history_ttl_seconds: int = 900  # OHLCV history
+    market_cache_max_entries: int = 512
+    market_data_max_attempts: int = 3  # 1 = no retries
+    market_data_retry_backoff_seconds: float = 0.5
+
+    # Reserved for a shared cache across workers (not used yet)
     redis_url: str = ""
 
-    # Rate limiting
+    # Rate limiting per client IP on the analyze endpoints (0 disables)
     rate_limit_per_minute: int = 20
 
     @property

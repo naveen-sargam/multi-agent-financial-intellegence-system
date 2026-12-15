@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from financial_intel.api.rate_limit import limiter
 from financial_intel.models.intent import AnalysisType, ParsedIntent, TimeHorizon
 from financial_intel.models.market import (
     FundamentalsData,
@@ -12,6 +13,19 @@ from financial_intel.models.market import (
     QuoteSnapshot,
 )
 from financial_intel.models.insight import InvestmentInsight, InsightConfidence
+from financial_intel.services import resilience
+from financial_intel.services.market_data import clear_market_data_cache
+
+
+@pytest.fixture(autouse=True)
+def _isolate_global_state(monkeypatch: pytest.MonkeyPatch):
+    """Keep process-wide caches / limiter counters from leaking between tests."""
+    clear_market_data_cache()
+    limiter.reset()
+    monkeypatch.setattr(resilience, "_sleep", lambda _s: None)  # no real backoff waits
+    yield
+    clear_market_data_cache()
+    limiter.reset()
 
 
 @pytest.fixture

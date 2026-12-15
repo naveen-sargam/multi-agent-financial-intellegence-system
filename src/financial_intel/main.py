@@ -10,12 +10,11 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 
 from financial_intel.api.dependencies import init_dependencies
 from financial_intel.api.middleware import LoggingMiddleware
+from financial_intel.api.rate_limit import limiter, rate_limit_exceeded_handler
 from financial_intel.api.routes.analyze import router as analyze_router
 from financial_intel.config import get_settings
 from financial_intel.logging_config import configure_logging
@@ -36,8 +35,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    settings = get_settings()
-
     app = FastAPI(
         title="Multi-Agent Financial Intelligence System",
         description=(
@@ -50,10 +47,9 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
     )
 
-    # Rate limiting
-    limiter = Limiter(key_func=get_remote_address, default_limits=[f"{settings.rate_limit_per_minute}/minute"])
+    # Rate limiting — applied per-route via @limiter.limit on the analyze endpoints
     app.state.limiter = limiter
-    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)  # type: ignore[arg-type]
 
     # Middleware
     app.add_middleware(LoggingMiddleware)

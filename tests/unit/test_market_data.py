@@ -176,3 +176,59 @@ class TestMarketDataService:
         mock_ticker_cls.return_value = _mock_ticker(AAPL_INFO, _make_history_df())
         bundle = self._service().fetch_bundle(["AAPL"], include_fundamentals=False)
         assert bundle.fundamentals == {}
+
+
+class TestCachingAndRetries:
+    @patch("financial_intel.services.market_data.yf.Ticker")
+    def test_info_is_fetched_once_for_quote_and_fundamentals(
+        self, mock_ticker_cls: MagicMock
+    ) -> None:
+        mock_ticker_cls.return_value = _mock_ticker(AAPL_INFO)
+        fetch_quote("AAPL")
+        fetch_fundamentals("AAPL")
+        fetch_quote("aapl")  # case-insensitive key
+        assert mock_ticker_cls.call_count == 1
+
+    @patch("financial_intel.services.market_data.yf.Ticker")
+    def test_repeat_bundle_requests_hit_cache(self, mock_ticker_cls: MagicMock) -> None:
+        mock_ticker_cls.return_value = _mock_ticker(AAPL_INFO, _make_history_df())
+        svc = MarketDataService()
+        first = svc.fetch_bundle(["AAPL"], period="6mo")
+        calls_after_first = mock_ticker_cls.call_count
+        second = MarketDataService().fetch_bundle(["AAPL"], period="6mo")  # new instance
+        assert mock_ticker_cls.call_count == calls_after_first
+        assert second.quotes["AAPL"] == first.quotes["AAPL"]
+        assert len(second.history["AAPL"]) == 3
+
+    @patch("financial_intel.services.market_data.yf.Ticker")
+    def test_history_cache_is_keyed_by_period(self, mock_ticker_cls: MagicMock) -> None:
+        mock_ticker_cls.return_value = _mock_ticker(AAPL_INFO, _make_history_df())
+        fetch_history("AAPL", period="1mo")
+        fetch_history("AAPL", period="1y")
+        assert mock_ticker_cls.return_value.history.call_count == 2
+        fetch_history("AAPL", period="1mo")
+        assert mock_ticker_cls.return_value.history.call_count == 2
+
+    @patch("financial_intel.services.market_data.yf.Ticker")
+    def test_empty_results_are_not_cached(self, mock_ticker_cls: MagicMock) -> None:
+        mock_ticker_cls.return_value = _mock_ticker({}, pd.DataFrame())
+        fetch_history("ZZZZ")
+        fetch_history("ZZZZ")
+        assert mock_ticker_cls.return_value.history.call_count == 2
+
+    @patch("financial_intel.services.market_data.yf.Ticker")
+    def test_transient_failure_is_retried(self, mock_ticker_cls: MagicMock) -> None:
+        good = _mock_ticker(AAPL_INFO)
+        mock_ticker_cls.side_effect = [ConnectionError("reset"), ConnectionError("429"), good]
+        quote = fetch_quote("AAPL")
+        assert quote.current_price == 195.5
+        assert mock_ticker_cls.call_count == 3
+
+    @patch("financial_intel.services.market_data.yf.Ticker")
+    def test_persistent_failure_raises_after_max_attempts(
+        self, mock_ticker_cls: MagicMock
+    ) -> None:
+        mock_ticker_cls.side_effect = ConnectionError("down")
+        with pytest.raises(ConnectionError):
+            fetch_quote("AAPL")
+        assert mock_ticker_cls.call_count == 3  # default MARKET_DATA_MAX_ATTEMPTS

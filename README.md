@@ -33,8 +33,8 @@ User query
 
 - **Three-agent LangGraph pipeline** with explicit state machine, conditional edges (clarification / failure branches), and node-level streaming over SSE
 - **Typed Pydantic v2 contracts** between every agent — `ParsedIntent → MarketDataBundle → InvestmentInsight`
-- **Deterministic data layer** (yfinance) intentionally separated from LLM agents to prevent hallucinated financial figures
-- **Async FastAPI** with OpenAPI docs, SSE `/analyze/stream` endpoint, `X-Request-ID` tracing, and rate limiting via `slowapi`
+- **Deterministic data layer** (yfinance) intentionally separated from LLM agents to prevent hallucinated financial figures — with an in-process TTL cache and retry/backoff so flaky or throttled Yahoo calls don't break analyses
+- **Async FastAPI** with OpenAPI docs, SSE `/analyze/stream` endpoint, `X-Request-ID` tracing, and per-IP rate limiting via `slowapi` (HTTP 429 + `Retry-After`)
 - **Structured JSON logging** with `structlog` and request-scoped context
 - **Minimal dark chat UI** served as static files — no build step required
 - **Docker** multi-stage build with non-root user; `docker-compose` with optional Redis
@@ -206,8 +206,15 @@ All settings are read from environment variables (or `.env` via `python-dotenv`)
 | `ANTHROPIC_API_KEY` | — | Required when using Anthropic |
 | `OPENAI_BASE_URL` | *(empty)* | Optional OpenAI-compatible gateway (Groq, OpenRouter, LM Studio, …) |
 | `LOG_LEVEL` | `INFO` | Logging level |
-| `REDIS_URL` | *(empty)* | Optional Redis for caching |
-| `RATE_LIMIT_PER_MINUTE` | `20` | API rate limit per IP |
+| `RATE_LIMIT_PER_MINUTE` | `20` | Max analyze requests per minute per client IP, shared by `/analyze` and `/analyze/stream` (`0` disables) |
+| `MARKET_CACHE_INFO_TTL_SECONDS` | `60` | How long quotes / fundamentals are cached |
+| `MARKET_CACHE_HISTORY_TTL_SECONDS` | `900` | How long OHLCV history is cached |
+| `MARKET_CACHE_MAX_ENTRIES` | `512` | Max entries per in-memory cache |
+| `MARKET_DATA_MAX_ATTEMPTS` | `3` | yfinance attempts per call (`1` = no retries) |
+| `MARKET_DATA_RETRY_BACKOFF_SECONDS` | `0.5` | Base delay; doubles each retry, with jitter |
+| `REDIS_URL` | *(empty)* | Reserved for a shared cache across workers — not used yet |
+
+> Behind a reverse proxy, run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy ip>` so rate limiting sees real client IPs instead of the proxy's.
 
 ---
 

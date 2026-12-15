@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Request
 from sse_starlette.sse import EventSourceResponse
 
 from financial_intel.api.dependencies import get_pipeline
+from financial_intel.api.rate_limit import analyze_limit, limiter
 from financial_intel.models.api import (
     AnalyzeRequest,
     AnalyzeResponse,
@@ -47,6 +48,7 @@ def _merge_state(base: dict[str, Any], update: dict[str, Any]) -> dict[str, Any]
 
 
 @router.post("/analyze", response_model=AnalyzeResponse, summary="Run full analysis pipeline")
+@limiter.shared_limit(analyze_limit, scope="analyze")
 async def analyze(
     request: Request,
     body: AnalyzeRequest,
@@ -165,6 +167,7 @@ async def _stream_pipeline(query: str, trace_id: str, pipeline) -> AsyncGenerato
 
 
 @router.post("/analyze/stream", summary="Stream analysis pipeline events via SSE")
+@limiter.shared_limit(analyze_limit, scope="analyze")
 async def analyze_stream(
     request: Request,
     body: AnalyzeRequest,
