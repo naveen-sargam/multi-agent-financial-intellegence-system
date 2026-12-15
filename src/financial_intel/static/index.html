@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>Financial Intelligence System</title>
+  <!-- Local/system fonts only — Brave Shields often block fonts.googleapis.com -->
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="aurora-live" aria-hidden="true">
+    <div class="aurora-photo"></div>
+    <div class="aurora-orb aurora-orb--mint"></div>
+    <div class="aurora-orb aurora-orb--cyan"></div>
+    <div class="aurora-orb aurora-orb--violet"></div>
+    <div class="aurora-orb aurora-orb--lime"></div>
+    <div class="aurora-orb aurora-orb--blue"></div>
+    <div class="aurora-sheen"></div>
+    <div class="aurora-pulse"></div>
+    <div class="aurora-scrim"></div>
+  </div>
+
+  <div id="app">
+    <header class="header">
+      <div class="header-inner">
+        <div class="brand">
+          <span class="logo-mark" aria-hidden="true"></span>
+          <div class="brand-copy">
+            <div class="brand-row">
+              <span class="logo-text"><span class="logo-text-full">Financial Intelligence</span><span class="logo-text-short">FinIntel</span></span>
+              <span class="logo-badge">AI</span>
+            </div>
+            <p class="brand-sub">Live market data · multi-agent analysis</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <span class="live-pill" title="Connected">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span class="live-label">Live</span>
+          </span>
+          <a href="/docs" target="_blank" class="docs-link"><span class="docs-label-full">API Docs</span><span class="docs-label-short">Docs</span></a>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <div id="messages" class="messages">
+        <div id="empty-state" class="empty-state" role="status">
+          <div class="empty-glow" aria-hidden="true"></div>
+          <div class="empty-grid" aria-hidden="true"></div>
+
+          <p class="empty-kicker reveal">Multi-agent market research</p>
+          <h1 class="empty-title reveal reveal-2">
+            Ask the market.<br />
+            <em>Get grounded answers.</em>
+          </h1>
+          <p class="empty-lede reveal reveal-3">
+            Three specialized agents parse your question, pull live quotes, and synthesize
+            bull / bear / risk — without inventing prices.
+          </p>
+
+          <ol class="pipeline reveal reveal-4" aria-label="How analysis works">
+            <li class="pipeline-step">
+              <span class="pipeline-index">01</span>
+              <span class="pipeline-name">Intent</span>
+              <span class="pipeline-desc">Resolve tickers &amp; horizon</span>
+            </li>
+            <li class="pipeline-step">
+              <span class="pipeline-index">02</span>
+              <span class="pipeline-name">Market data</span>
+              <span class="pipeline-desc">Live quotes via yfinance</span>
+            </li>
+            <li class="pipeline-step">
+              <span class="pipeline-index">03</span>
+              <span class="pipeline-name">Insight</span>
+              <span class="pipeline-desc">Structured analysis card</span>
+            </li>
+          </ol>
+
+          <p class="empty-hint reveal reveal-5">Start with a ticker, a comparison, or a risk question below.</p>
+        </div>
+      </div>
+
+      <div class="suggestions" id="suggestions">
+        <p class="suggestions-label">Try asking</p>
+        <div class="suggestions-grid">
+          <button class="suggestion-chip" data-query="What is the current price and 52-week range for NVDA?">NVDA price &amp; range</button>
+          <button class="suggestion-chip" data-query="Compare AAPL and MSFT performance over the last 6 months">AAPL vs MSFT (6mo)</button>
+          <button class="suggestion-chip" data-query="Summarize key risks for investing in TSLA right now">TSLA risk analysis</button>
+          <button class="suggestion-chip" data-query="Give me a fundamentals summary for Amazon">AMZN fundamentals</button>
+        </div>
+      </div>
+
+      <form class="input-form" id="input-form">
+        <div class="input-row">
+          <input
+            type="text"
+            id="query-input"
+            class="query-input"
+            placeholder="Ask about any stock… e.g. Compare AAPL and MSFT"
+            autocomplete="off"
+            maxlength="500"
+          />
+          <button type="submit" id="submit-btn" class="submit-btn" aria-label="Send">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
